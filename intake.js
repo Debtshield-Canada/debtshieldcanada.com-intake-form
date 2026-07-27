@@ -181,13 +181,14 @@ if (form) {
     setSubmitting(true);
 
     try {
+      const pdfBytes = await buildPrefilledPdf();
       const response = await fetch(submitEndpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         credentials: "omit",
-        body: JSON.stringify(buildSubmissionPayload()),
+        body: JSON.stringify(buildSubmissionPayload(pdfBytes)),
       });
 
       const result = await response.json().catch(() => ({}));
@@ -358,7 +359,7 @@ if (form) {
     }, fadeMs);
   }
 
-  function buildSubmissionPayload() {
+  function buildSubmissionPayload(pdfBytes) {
     const formData = new FormData(form);
     const intake = {};
 
@@ -384,6 +385,7 @@ if (form) {
           getMoney("as_total_net") - getMoney("pl_total") - getMoney("bl_total")
         ),
       },
+      completedPdf: buildCompletedPdfPayload(pdfBytes, formData),
       intake,
     };
   }
@@ -430,6 +432,34 @@ if (form) {
     pdfForm.updateFieldAppearances();
 
     return pdfDoc.save();
+  }
+
+  function buildCompletedPdfPayload(pdfBytes, formData) {
+    const applicantName = String(formData.get("c1_full_name") || "client").trim();
+    const safeName = applicantName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60);
+
+    return {
+      filename: `debt-shield-intake-${safeName || "client"}.pdf`,
+      contentType: "application/pdf",
+      base64: arrayBufferToBase64(pdfBytes),
+    };
+  }
+
+  function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const chunkSize = 0x8000;
+    const chunks = [];
+
+    for (let index = 0; index < bytes.length; index += chunkSize) {
+      const chunk = bytes.subarray(index, index + chunkSize);
+      chunks.push(String.fromCharCode(...chunk));
+    }
+
+    return window.btoa(chunks.join(""));
   }
 }
 
