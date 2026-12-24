@@ -11,10 +11,10 @@
   <link rel="stylesheet" href="./css/normalize.css" />
   <link rel="stylesheet" href="./css/webflow.css" />
   <link rel="stylesheet" href="./css/debt-shield.webflow.css" />
-  <link rel="stylesheet" href="./intake.css?v=20261223" />
+  <link rel="stylesheet" href="./intake.css?v=20261224" />
 
   <script src="./vendor/pdf-lib.min.js" defer></script>
-  <script src="./intake.js?v=20261223" defer></script>
+  <script src="./intake.js?v=20261224" defer></script>
 </head>
 <body>
   <main class="intake-page">
@@ -35,7 +35,7 @@
 
       <form class="intake-card" data-intake-form novalidate>
         <div class="journey-progress" aria-live="polite">
-          <span data-step-count>Step 1 of 8</span>
+          <span data-step-count>Step 1 of 9</span>
           <div class="journey-progress-track" aria-hidden="true">
             <span data-progress-bar></span>
           </div>
@@ -49,10 +49,11 @@
           <li data-step-label>Business assets</li>
           <li data-step-label>Personal debts</li>
           <li data-step-label>Business debts</li>
+          <li data-step-label>Documents</li>
           <li data-step-label>Review</li>
         </ol>
 
-        <p class="intake-error" data-error hidden></p>
+        <p class="intake-error" data-error role="alert" hidden></p>
         <label class="intake-honeypot" aria-hidden="true">
           <span>Company</span>
           <input name="intake_company" autocomplete="off" tabindex="-1" />
@@ -383,6 +384,23 @@
           </div>
         </section>
 
+        <section class="journey-panel" data-step-panel data-step-title="Documents" hidden>
+          <div class="panel-heading">
+            <h2>Supporting documents</h2>
+          </div>
+
+          <div class="field field-full">
+            <label for="supporting-documents">Choose files (optional)</label>
+            <input class="intake-input" id="supporting-documents" type="file" multiple
+              aria-describedby="supporting-documents-hint supporting-documents-error" />
+            <p class="upload-hint" id="supporting-documents-hint">
+              Select up to 20 files in any format, with a total size of 20 MB. You can continue without adding files.
+            </p>
+            <p class="intake-error upload-error" id="supporting-documents-error" role="alert" hidden></p>
+            <button class="upload-action" type="button" data-clear-documents hidden>Remove selected files</button>
+          </div>
+        </section>
+
         <section class="journey-panel" data-step-panel data-step-title="Review" hidden>
           <div class="panel-heading">
             <p class="panel-kicker">Review</p>
@@ -429,16 +447,14 @@
             <textarea class="intake-input" name="notes"></textarea>
           </label>
 
-          <div class="field field-full">
-            <label for="supporting-documents">Supporting documents (optional)</label>
-            <input class="intake-input" id="supporting-documents" type="file" multiple
-              aria-describedby="supporting-documents-hint supporting-documents-error" />
-            <p class="upload-hint" id="supporting-documents-hint">
-              Select up to 20 files, with a total size of 20 MB. You can upload any file format.
-            </p>
-            <p class="intake-error upload-error" id="supporting-documents-error" role="alert" hidden></p>
-            <button class="upload-clear" type="button" data-clear-documents hidden>Remove selected files</button>
-          </div>
+          <section class="document-review" aria-labelledby="document-review-heading">
+            <div class="document-review-heading">
+              <h3 id="document-review-heading">Supporting documents</h3>
+              <button class="upload-action" type="button" data-edit-documents>Edit documents</button>
+            </div>
+            <p data-no-documents>No files selected.</p>
+            <ul data-document-list hidden></ul>
+          </section>
 
           <label class="consent-line">
             <input type="checkbox" name="client_confirmation" value="confirmed" required />

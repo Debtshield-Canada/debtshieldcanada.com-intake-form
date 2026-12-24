@@ -66,6 +66,10 @@ if (form) {
   const documentInput = form.querySelector("#supporting-documents");
   const documentError = form.querySelector("#supporting-documents-error");
   const clearDocumentsButton = form.querySelector("[data-clear-documents]");
+  const editDocumentsButton = form.querySelector("[data-edit-documents]");
+  const documentList = form.querySelector("[data-document-list]");
+  const noDocuments = form.querySelector("[data-no-documents]");
+  const documentsStep = panels.findIndex((panel) => panel.contains(documentInput));
   const submitEndpoint = getSubmitEndpoint();
   const fadeMs = 190;
   const submitButtonText = submitButton?.textContent || "Submit Intake";
@@ -148,16 +152,20 @@ if (form) {
   documentInput?.addEventListener("change", () => {
     supportingUploadId = "";
     const files = Array.from(documentInput.files);
-    clearDocumentsButton.hidden = files.length === 0;
+    updateDocumentSelection(files);
     validateSupportingDocuments(files);
   });
 
   clearDocumentsButton?.addEventListener("click", () => {
     supportingUploadId = "";
     documentInput.value = "";
-    clearDocumentsButton.hidden = true;
+    updateDocumentSelection([]);
     showDocumentError("");
     documentInput.focus();
+  });
+
+  editDocumentsButton?.addEventListener("click", () => {
+    showStep(documentsStep, documentInput);
   });
 
   form.addEventListener(
@@ -173,7 +181,7 @@ if (form) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    if (isSubmitting) {
+    if (isSubmitting || isTransitioning) {
       return;
     }
 
@@ -194,7 +202,7 @@ if (form) {
 
     const files = Array.from(documentInput?.files || []);
     if (!validateSupportingDocuments(files)) {
-      documentInput.focus();
+      showStep(documentsStep, documentInput);
       return;
     }
 
@@ -206,6 +214,7 @@ if (form) {
     calculateAll();
     hideError();
     setSubmitting(true);
+    let returnToDocuments = false;
 
     try {
       const pdfBytes = await buildPrefilledPdf();
@@ -226,16 +235,18 @@ if (form) {
 
       if (response.status === 413 && files.length) {
         showDocumentError("The upload is too large. Please select smaller supporting documents.");
+        returnToDocuments = true;
         return;
       }
 
       if (result.error === "supporting_documents_sync_failed") {
-        showDocumentError("We couldn’t save your supporting documents. Please try again or contact Debt Shield.");
+        showError("We couldn’t save your supporting documents. Please try again or contact Debt Shield.");
         return;
       }
 
       if (result.error === "invalid_supporting_documents") {
         showDocumentError("We couldn’t read those supporting documents. Please choose the files again.");
+        returnToDocuments = true;
         return;
       }
 
@@ -248,20 +259,23 @@ if (form) {
       showError("We could not submit your intake. Please try again or contact Debt Shield.");
     } finally {
       setSubmitting(false);
-      if (documentInput?.getAttribute("aria-invalid") === "true") {
-        documentInput.focus();
+      if (returnToDocuments) {
+        showStep(documentsStep, documentInput);
       }
     }
   });
 
-  function showStep(nextStep) {
+  function showStep(nextStep, focusTarget) {
     if (
       isTransitioning ||
       isSubmitting ||
       nextStep < 0 ||
-      nextStep >= panels.length ||
-      nextStep === activeStep
+      nextStep >= panels.length
     ) {
+      return;
+    }
+    if (nextStep === activeStep) {
+      focusTarget?.focus();
       return;
     }
 
@@ -285,6 +299,7 @@ if (form) {
       window.requestAnimationFrame(() => {
         nextPanel.classList.remove("is-fading");
         form.scrollIntoView({ behavior: "smooth", block: "start" });
+        focusTarget?.focus({ preventScroll: true });
         isTransitioning = false;
       });
     }, fadeMs);
@@ -306,6 +321,11 @@ if (form) {
     stepLabels.forEach((label, index) => {
       label.classList.toggle("is-active", index === activeStep);
       label.classList.toggle("is-complete", index < activeStep);
+      if (index === activeStep) {
+        label.setAttribute("aria-current", "step");
+      } else {
+        label.removeAttribute("aria-current");
+      }
     });
 
     if (previousButton) {
@@ -322,6 +342,11 @@ if (form) {
   }
 
   function validateStep() {
+    if (activeStep === documentsStep && !validateSupportingDocuments(Array.from(documentInput.files))) {
+      documentInput.focus();
+      return false;
+    }
+
     const currentPanel = panels[activeStep];
     const requiredFields = Array.from(currentPanel.querySelectorAll("[required]"));
 
@@ -389,6 +414,9 @@ if (form) {
     if (documentInput) {
       documentInput.disabled = nextSubmitting;
       clearDocumentsButton.disabled = nextSubmitting;
+    }
+    if (editDocumentsButton) {
+      editDocumentsButton.disabled = nextSubmitting;
     }
 
     if (submitButton) {
@@ -487,6 +515,21 @@ if (form) {
     pdfForm.updateFieldAppearances();
 
     return pdfDoc.save();
+  }
+
+  function updateDocumentSelection(files) {
+    clearDocumentsButton.hidden = files.length === 0;
+    if (!documentList) {
+      return;
+    }
+    const items = files.map((file) => {
+      const item = document.createElement("li");
+      item.textContent = file.name;
+      return item;
+    });
+    documentList.replaceChildren(...items);
+    documentList.hidden = files.length === 0;
+    noDocuments.hidden = files.length > 0;
   }
 
   function validateSupportingDocuments(files) {
