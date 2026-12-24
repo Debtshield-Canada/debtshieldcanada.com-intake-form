@@ -193,6 +193,7 @@ body {
 }
 
 .field span,
+.field > label,
 .money-field span {
   color: #555;
   font-size: 13px;
@@ -234,6 +235,26 @@ body {
 .intake-input[readonly] {
   background: #f8f8f8;
   color: #555;
+}
+
+.upload-hint,
+.intake-error.upload-error {
+  margin: 0;
+  font-size: 13px;
+}
+
+.upload-hint {
+  color: #555;
+}
+
+.upload-clear {
+  justify-self: start;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #b0000d;
+  cursor: pointer;
+  text-decoration: underline;
 }
 
 textarea.intake-input {

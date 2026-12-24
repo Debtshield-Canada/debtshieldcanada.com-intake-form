@@ -63,14 +63,20 @@ if (form) {
   const nextButton = form.querySelector("[data-next-step]");
   const submitButton = form.querySelector("[data-submit-step]");
   const prefillPdfLink = form.querySelector("[data-prefill-pdf]");
+  const documentInput = form.querySelector("#supporting-documents");
+  const documentError = form.querySelector("#supporting-documents-error");
+  const clearDocumentsButton = form.querySelector("[data-clear-documents]");
   const submitEndpoint = getSubmitEndpoint();
   const fadeMs = 190;
   const submitButtonText = submitButton?.textContent || "Submit Intake";
+  const maxSupportingFiles = 20;
+  const maxSupportingBytes = 20_000_000;
 
   let activeStep = 0;
   let isTransitioning = false;
   let isSubmitting = false;
   let currentPdfUrl = "";
+  let supportingUploadId = "";
 
   updateStepUi();
   calculateAll();
@@ -139,6 +145,21 @@ if (form) {
 
   form.addEventListener("change", calculateAll);
 
+  documentInput?.addEventListener("change", () => {
+    supportingUploadId = "";
+    const files = Array.from(documentInput.files);
+    clearDocumentsButton.hidden = files.length === 0;
+    validateSupportingDocuments(files);
+  });
+
+  clearDocumentsButton?.addEventListener("click", () => {
+    supportingUploadId = "";
+    documentInput.value = "";
+    clearDocumentsButton.hidden = true;
+    showDocumentError("");
+    documentInput.focus();
+  });
+
   form.addEventListener(
     "blur",
     (event) => {
@@ -171,6 +192,12 @@ if (form) {
       return;
     }
 
+    const files = Array.from(documentInput?.files || []);
+    if (!validateSupportingDocuments(files)) {
+      documentInput.focus();
+      return;
+    }
+
     if (!submitEndpoint) {
       showError("Submission is not configured yet. Please contact Debt Shield.");
       return;
@@ -182,32 +209,55 @@ if (form) {
 
     try {
       const pdfBytes = await buildPrefilledPdf();
+      const json = JSON.stringify(buildSubmissionPayload(pdfBytes));
+      if (files.length && !supportingUploadId) {
+        supportingUploadId = crypto.randomUUID();
+      }
+      const body = files.length ? buildMultipartSubmission(json, files, supportingUploadId) : json;
+
       const response = await fetch(submitEndpoint, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: files.length ? undefined : { "Content-Type": "application/json" },
         credentials: "omit",
-        body: JSON.stringify(buildSubmissionPayload(pdfBytes)),
+        body,
       });
 
       const result = await response.json().catch(() => ({}));
+
+      if (response.status === 413 && files.length) {
+        showDocumentError("The upload is too large. Please select smaller supporting documents.");
+        return;
+      }
+
+      if (result.error === "supporting_documents_sync_failed") {
+        showDocumentError("We couldn’t save your supporting documents. Please try again or contact Debt Shield.");
+        return;
+      }
+
+      if (result.error === "invalid_supporting_documents") {
+        showDocumentError("We couldn’t read those supporting documents. Please choose the files again.");
+        return;
+      }
 
       if (!response.ok || result.success === false) {
         throw new Error(result.error || "submission_failed");
       }
 
       showSuccess();
-    } catch (error) {
+    } catch {
       showError("We could not submit your intake. Please try again or contact Debt Shield.");
     } finally {
       setSubmitting(false);
+      if (documentInput?.getAttribute("aria-invalid") === "true") {
+        documentInput.focus();
+      }
     }
   });
 
   function showStep(nextStep) {
     if (
       isTransitioning ||
+      isSubmitting ||
       nextStep < 0 ||
       nextStep >= panels.length ||
       nextStep === activeStep
@@ -336,6 +386,11 @@ if (form) {
   function setSubmitting(nextSubmitting) {
     isSubmitting = nextSubmitting;
 
+    if (documentInput) {
+      documentInput.disabled = nextSubmitting;
+      clearDocumentsButton.disabled = nextSubmitting;
+    }
+
     if (submitButton) {
       submitButton.disabled = nextSubmitting;
       submitButton.textContent = nextSubmitting ? "Submitting..." : submitButtonText;
@@ -434,6 +489,31 @@ if (form) {
     return pdfDoc.save();
   }
 
+  function validateSupportingDocuments(files) {
+    if (files.length > maxSupportingFiles) {
+      showDocumentError(`Choose up to ${maxSupportingFiles} supporting documents.`);
+      return false;
+    }
+
+    if (files.reduce((total, file) => total + file.size, 0) > maxSupportingBytes) {
+      showDocumentError("Supporting documents must be 20 MB or less in total.");
+      return false;
+    }
+
+    showDocumentError("");
+    return true;
+  }
+
+  function showDocumentError(message) {
+    if (!documentInput) {
+      return;
+    }
+
+    documentInput.setAttribute("aria-invalid", String(Boolean(message)));
+    documentError.textContent = message;
+    documentError.hidden = !message;
+  }
+
   function buildCompletedPdfPayload(pdfBytes, formData) {
     const applicantName = String(formData.get("c1_full_name") || "client").trim();
     const safeName = applicantName
@@ -461,6 +541,16 @@ if (form) {
 
     return window.btoa(chunks.join(""));
   }
+}
+
+function buildMultipartSubmission(json, files, uploadId) {
+  const submission = new FormData();
+  submission.append("submission", json);
+  submission.append("uploadId", uploadId);
+  for (const file of files) {
+    submission.append("supportingDocument", file, file.name);
+  }
+  return submission;
 }
 
 function getSubmitEndpoint() {
