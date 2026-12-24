@@ -11,10 +11,10 @@
   <link rel="stylesheet" href="./css/normalize.css" />
   <link rel="stylesheet" href="./css/webflow.css" />
   <link rel="stylesheet" href="./css/debt-shield.webflow.css" />
-  <link rel="stylesheet" href="./intake.css" />
+  <link rel="stylesheet" href="./intake.css?v=20261223" />
 
   <script src="./vendor/pdf-lib.min.js" defer></script>
-  <script src="./intake.js" defer></script>
+  <script src="./intake.js?v=20261223" defer></script>
 </head>
 <body>
   <main class="intake-page">
@@ -428,6 +428,17 @@
             <span>Anything else Debt Shield should know?</span>
             <textarea class="intake-input" name="notes"></textarea>
           </label>
+
+          <div class="field field-full">
+            <label for="supporting-documents">Supporting documents (optional)</label>
+            <input class="intake-input" id="supporting-documents" type="file" multiple
+              aria-describedby="supporting-documents-hint supporting-documents-error" />
+            <p class="upload-hint" id="supporting-documents-hint">
+              Select up to 20 files, with a total size of 20 MB. You can upload any file format.
+            </p>
+            <p class="intake-error upload-error" id="supporting-documents-error" role="alert" hidden></p>
+            <button class="upload-clear" type="button" data-clear-documents hidden>Remove selected files</button>
+          </div>
 
           <label class="consent-line">
             <input type="checkbox" name="client_confirmation" value="confirmed" required />
