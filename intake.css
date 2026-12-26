@@ -609,3 +609,20 @@ textarea.intake-input {
     width: 100%;
   }
 }
+.document-checklist { display: grid; gap: 12px; }
+.document-group { border: 1px solid #e3e3e3; border-radius: 10px; background: #fff; overflow: hidden; }
+.document-group summary { padding: 16px; font-weight: 700; cursor: pointer; background: #fafafa; }
+.document-item { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(170px, auto); align-items: start; gap: 12px; padding: 16px; border-top: 1px solid #ededed; }
+.document-check { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1.5px solid #9ca3af; border-radius: 50%; margin-top: 2px; }
+.document-item.has-documents .document-check { background: #14804a; border-color: #14804a; color: white; }
+.document-item.has-documents .document-check::after { content: "✓"; font-weight: 700; font-size: 14px; }
+.document-title { font-weight: 700; }
+.document-description { margin: 4px 0; color: #555; font-size: 13px; }
+.document-status { display: block; color: #555; font-size: 12px; margin-top: 4px; }
+.document-files { list-style: none; margin: 4px 0 0; padding: 0; }
+.document-files li { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; font-size: 13px; }
+.document-file-input { max-width: 210px; font-size: 13px; }
+.document-file-input::file-selector-button { border: 1px solid #d2d2d2; border-radius: 6px; background: #fff; padding: 7px 10px; cursor: pointer; }
+@media (max-width: 640px) { .document-item { grid-template-columns: 24px minmax(0, 1fr); } .document-upload { grid-column: 2; } }
+
+.intake-notice { color: #b0000d; font-weight: 700; line-height: 1.5; margin: 0 0 20px; }

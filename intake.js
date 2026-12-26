@@ -63,9 +63,10 @@ if (form) {
   const nextButton = form.querySelector("[data-next-step]");
   const submitButton = form.querySelector("[data-submit-step]");
   const prefillPdfLink = form.querySelector("[data-prefill-pdf]");
-  const documentInput = form.querySelector("#supporting-documents");
+  const documentInputs = Array.from(form.querySelectorAll("[data-document-input]"));
+  const documentInput = documentInputs[0];
+  const selectedDocuments = new Map(documentInputs.map((input) => [input.dataset.documentInput || input.id, []]));
   const documentError = form.querySelector("#supporting-documents-error");
-  const clearDocumentsButton = form.querySelector("[data-clear-documents]");
   const editDocumentsButton = form.querySelector("[data-edit-documents]");
   const documentList = form.querySelector("[data-document-list]");
   const noDocuments = form.querySelector("[data-no-documents]");
@@ -149,19 +150,15 @@ if (form) {
 
   form.addEventListener("change", calculateAll);
 
-  documentInput?.addEventListener("change", () => {
-    supportingUploadId = "";
-    const files = Array.from(documentInput.files);
-    updateDocumentSelection(files);
-    validateSupportingDocuments(files);
-  });
-
-  clearDocumentsButton?.addEventListener("click", () => {
-    supportingUploadId = "";
-    documentInput.value = "";
-    updateDocumentSelection([]);
-    showDocumentError("");
-    documentInput.focus();
+  documentInputs.forEach((input) => {
+    input.addEventListener("change", () => {
+      supportingUploadId = "";
+      const selected = selectedDocuments.get(input.id);
+      selected.push(...Array.from(input.files));
+      input.value = "";
+      updateDocumentSelection();
+      validateSupportingDocuments(getSupportingDocuments().map((entry) => entry.file));
+    });
   });
 
   editDocumentsButton?.addEventListener("click", () => {
@@ -200,7 +197,8 @@ if (form) {
       return;
     }
 
-    const files = Array.from(documentInput?.files || []);
+    const documentEntries = getSupportingDocuments();
+    const files = documentEntries.map((entry) => entry.file);
     if (!validateSupportingDocuments(files)) {
       showStep(documentsStep, documentInput);
       return;
@@ -222,7 +220,7 @@ if (form) {
       if (files.length && !supportingUploadId) {
         supportingUploadId = crypto.randomUUID();
       }
-      const body = files.length ? buildMultipartSubmission(json, files, supportingUploadId) : json;
+      const body = files.length ? buildMultipartSubmission(json, documentEntries, supportingUploadId) : json;
 
       const response = await fetch(submitEndpoint, {
         method: "POST",
@@ -241,6 +239,11 @@ if (form) {
 
       if (result.error === "supporting_documents_sync_failed") {
         showError("We couldn’t save your supporting documents. Please try again or contact Debt Shield.");
+        return;
+      }
+
+      if (files.length && String(result.error || "").startsWith("internal_email_")) {
+        showError("Your documents may already be saved in our system, but the email could not be sent. Please contact Debt Shield before retrying.");
         return;
       }
 
@@ -342,7 +345,7 @@ if (form) {
   }
 
   function validateStep() {
-    if (activeStep === documentsStep && !validateSupportingDocuments(Array.from(documentInput.files))) {
+    if (activeStep === documentsStep && !validateSupportingDocuments(getSupportingDocuments().map((entry) => entry.file))) {
       documentInput.focus();
       return false;
     }
@@ -411,10 +414,8 @@ if (form) {
   function setSubmitting(nextSubmitting) {
     isSubmitting = nextSubmitting;
 
-    if (documentInput) {
-      documentInput.disabled = nextSubmitting;
-      clearDocumentsButton.disabled = nextSubmitting;
-    }
+    documentInputs.forEach((input) => { input.disabled = nextSubmitting; });
+    form.querySelectorAll("[data-remove-document]").forEach((button) => { button.disabled = nextSubmitting; });
     if (editDocumentsButton) {
       editDocumentsButton.disabled = nextSubmitting;
     }
@@ -517,19 +518,49 @@ if (form) {
     return pdfDoc.save();
   }
 
-  function updateDocumentSelection(files) {
-    clearDocumentsButton.hidden = files.length === 0;
-    if (!documentList) {
-      return;
-    }
-    const items = files.map((file) => {
+  function getSupportingDocuments() {
+    return documentInputs.flatMap((input) => {
+      const item = input.closest("[data-document-item]");
+      return selectedDocuments.get(input.id).map((file) => ({ file, category: item.dataset.category, label: item.dataset.categoryLabel }));
+    });
+  }
+
+  function updateDocumentSelection() {
+    documentInputs.forEach((input) => {
+      const selected = selectedDocuments.get(input.id);
+      const item = input.closest("[data-document-item]");
+      item.classList.toggle("has-documents", selected.length > 0);
+      item.querySelector(".document-status").textContent = selected.length ? `${selected.length} file${selected.length === 1 ? "" : "s"} selected` : "No files selected";
+      const rows = selected.map((file, index) => {
+        const row = document.createElement("li");
+        const name = document.createElement("span");
+        name.textContent = file.name;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "upload-action";
+        remove.dataset.removeDocument = "";
+        remove.textContent = "Remove";
+        remove.setAttribute("aria-label", `Remove ${file.name} from ${item.dataset.categoryLabel}`);
+        remove.addEventListener("click", () => {
+          selected.splice(index, 1);
+          supportingUploadId = "";
+          updateDocumentSelection();
+          validateSupportingDocuments(getSupportingDocuments().map((entry) => entry.file));
+        });
+        row.append(name, remove);
+        return row;
+      });
+      item.querySelector(".document-files").replaceChildren(...rows);
+    });
+    const entries = getSupportingDocuments();
+    const items = entries.map(({ file, label }) => {
       const item = document.createElement("li");
-      item.textContent = file.name;
+      item.textContent = `${label}: ${file.name}`;
       return item;
     });
     documentList.replaceChildren(...items);
-    documentList.hidden = files.length === 0;
-    noDocuments.hidden = files.length > 0;
+    documentList.hidden = entries.length === 0;
+    noDocuments.hidden = entries.length > 0;
   }
 
   function validateSupportingDocuments(files) {
@@ -586,12 +617,13 @@ if (form) {
   }
 }
 
-function buildMultipartSubmission(json, files, uploadId) {
+function buildMultipartSubmission(json, entries, uploadId) {
   const submission = new FormData();
   submission.append("submission", json);
   submission.append("uploadId", uploadId);
-  for (const file of files) {
+  for (const { file, category } of entries) {
     submission.append("supportingDocument", file, file.name);
+    submission.append("documentCategory", category);
   }
   return submission;
 }
